@@ -7,9 +7,6 @@
 [submodule "projects/nearestnews"]
 	path = projects/nearestnews
 	url = https://github.com/huynhli/NearestNews.git
-[submodule "projects/reactgowebsitetemplate"]
-	path = projects/reactgowebsitetemplate
-	url = https://github.com/huynhli/ReactGoWebsiteTemplate.git
 [submodule "projects/scholarlysources"]
 	path = projects/scholarlysources
 	url = https://github.com/huynhli/ScholarlySources.git

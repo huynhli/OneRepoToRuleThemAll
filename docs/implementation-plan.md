@@ -3,7 +3,7 @@
 ## Execution checklist
 
 - [x] Inspect all requested source repositories, remotes, commits, dirty state, files, frameworks, commands, API routes, data stores, and deployment shape.
-- [x] Initialize the independent parent Git repository and register its seven HTTPS source/support submodules.
+- [x] Initialize the independent parent Git repository and register the required HTTPS source/support submodules; omit source checkouts that contribute no approved docs or frontend build.
 - [x] Write the parent-owned project registry and validation.
 - [x] Build the SearchMe React/TypeScript/Vite search experience with overview pages, verified section anchors, autocomplete, suggested queries, keyboard controls, and graceful semantic fallback.
 - [x] Generate safe project/section search documents from manifests and approved README introductions.

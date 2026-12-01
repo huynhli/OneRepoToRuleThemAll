@@ -55,7 +55,13 @@ def load_manifests() -> list[dict[str, Any]]:
             fail(f"{path.name}: duplicate project id {data['id']}")
         seen_ids.add(data["id"])
         repo_path = safe_relative(data["repository"], f"{path.name} repository")
-        if not (ROOT / repo_path / ".git").exists() and not (ROOT / repo_path).exists():
+        source_checkout = data.get("source_checkout", True)
+        if not isinstance(source_checkout, bool):
+            fail(f"{path.name}: source_checkout must be true or false")
+        if not source_checkout and (data["approved_docs"] or data["frontend"].get("build")):
+            fail(f"{path.name}: source_checkout cannot be disabled while source docs or a frontend build are enabled")
+        source_required = source_checkout or bool(data["approved_docs"]) or bool(data["frontend"].get("build"))
+        if source_required and not (ROOT / repo_path).exists():
             fail(f"{path.name}: submodule path is missing: {repo_path}")
         for doc in data["approved_docs"]:
             doc_path = safe_relative(doc, f"{path.name} approved_docs")
@@ -83,29 +89,39 @@ def load_manifests() -> list[dict[str, Any]]:
         if SECRET_RE.search(rendered):
             fail(f"{path.name}: secret-like value found in manifest")
         projects.append(data)
-    verify_gitmodules()
+    verify_gitmodules(projects)
     return projects
 
 
-def verify_gitmodules() -> None:
+def verify_gitmodules(projects: list[dict[str, Any]]) -> None:
     gitmodules = ROOT / ".gitmodules"
     if not gitmodules.is_file():
         fail(".gitmodules is missing")
-    for slug in sorted(EXPECTED | SUPPORT_SUBMODULES):
-        path = f"projects/{slug}"
-        remote_path = subprocess.run(
-            ["git", "config", "-f", str(gitmodules), "--get-regexp", rf"^submodule\..*\.path$"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        configured = any(line.endswith(f" {path}") for line in remote_path.stdout.splitlines())
+    required_paths = {
+        project["repository"]
+        for project in projects
+        if project.get("source_checkout", True) or project["approved_docs"] or project["frontend"].get("build")
+    }
+    required_paths.update(f"projects/{slug}" for slug in SUPPORT_SUBMODULES)
+    remote_path = subprocess.run(
+        ["git", "config", "-f", str(gitmodules), "--get-regexp", rf"^submodule\..*\.path$"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    configured_lines = remote_path.stdout.splitlines()
+    configured_paths = {line.rsplit(" ", 1)[-1] for line in configured_lines}
+    unexpected = configured_paths - required_paths
+    if unexpected:
+        fail(f"Unneeded submodules must be removed from .gitmodules: {sorted(unexpected)}")
+    for path in sorted(required_paths):
+        configured = any(line.endswith(f" {path}") for line in configured_lines)
         if not configured:
             fail(f"{path} is not registered in .gitmodules")
         module = ROOT / path
         if not module.is_dir() or not (module / ".git").exists():
             fail(f"{path} is not initialized; run git submodule update --init --recursive")
-        section = next((line.split(" ", 1)[0][:-5] for line in remote_path.stdout.splitlines() if line.endswith(f" {path}")), None)
+        section = next((line.split(" ", 1)[0][:-5] for line in configured_lines if line.endswith(f" {path}")), None)
         if not section:
             fail(f"{path} does not have a .gitmodules section")
         url = subprocess.run(

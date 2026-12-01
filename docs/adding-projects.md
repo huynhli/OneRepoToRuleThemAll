@@ -15,6 +15,7 @@ Before publishing, review `config/projects/new-project.json` and fill in verifie
 - Approved public documentation paths.
 - Frontend package/build command, public base, router basename support, and API prefix. The default is not to build or publish a project frontend.
 - Backend language/framework, upstream API prefix, health path, ports, environment variable names, database/persistent storage needs, and whether it fits local Compose or Render.
+- `source_checkout` defaults to `true`. Set it to `false` only for metadata-only entries with no approved documentation or frontend build inputs, and remove that repository's `.gitmodules` entry and parent gitlink as well.
 
 Then run:
 

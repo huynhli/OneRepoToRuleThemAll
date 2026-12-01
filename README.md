@@ -1,7 +1,7 @@
 live-webs-te-url:5000
 # Portfolio Monorepo
 
-This repository combines PortfolioWebsite ([](https://github.com/huynhli/portfolioWebsite)) as its home page and [SearchMe](https://github.com/huynhli/SearchMe) as its search experience. The parent repository manages project metadata, the generated search index, frontend assembly, routing, and deployment configuration. Each project under `projects/` remains a separately versioned Git submodule.
+This repository combines PortfolioWebsite ([](https://github.com/huynhli/portfolioWebsite)) as its home page and [SearchMe](https://github.com/huynhli/SearchMe) as its search experience. The parent repository manages project metadata, the generated search index, frontend assembly, routing, and deployment configuration. Source-backed projects under `projects/` are separately versioned Git submodules. ReactGoWebsiteTemplate remains searchable through its parent-owned manifest; its private source is not checked out because the site build does not use it.
 
 ## Routes and features
 
@@ -34,7 +34,7 @@ python scripts/generate_compose.py
 docker compose up --build
 ```
 
-Open <http://localhost:8080>. `bootstrap.py` initializes the submodules and installs SearchMe's dependencies. `build_frontends.py` builds the committed project sources in temporary directories, generates the parent-owned search index, and assembles the site in `dist/`. It does not modify the project submodules. The first semantic-index build may download the pinned embedding model and requires network access.
+Open <http://localhost:8080>. `bootstrap.py` initializes the required source submodules and installs SearchMe's dependencies. `build_frontends.py` builds the committed project sources in temporary directories, generates the parent-owned search index, and assembles the site in `dist/`. It does not modify the project submodules. The first semantic-index build may download the pinned embedding model and requires network access.
 
 ScholarlySources is an optional local API service with a persistent model cache:
 
@@ -83,7 +83,7 @@ Review the generated `config/projects/{slug}.json`, then validate and rebuild. A
 
 ## Repository layout
 
-- `projects/` — pinned project Git submodules, including PortfolioWebsite and SearchMe.
+- `projects/` — pinned source Git submodules, including PortfolioWebsite and SearchMe. ReactGoWebsiteTemplate is metadata-only and its private source is not checked out.
 - `config/projects/` — searchable metadata, verified sections, frontend settings, and optional backend configuration.
 - `config/search/` — embedding model and retrieval settings.
 - `scripts/` — project validation, onboarding, search-index generation, frontend assembly, and Nginx/Compose generation.

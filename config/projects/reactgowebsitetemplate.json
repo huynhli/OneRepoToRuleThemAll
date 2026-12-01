@@ -3,6 +3,7 @@
   "name": "ReactGoWebsiteTemplate",
   "slug": "reactgowebsitetemplate",
   "repository": "projects/reactgowebsitetemplate",
+  "source_checkout": false,
   "summary": "Shell scripts that scaffold React and Vite websites and optional Go backend projects.",
   "description": "The pinned repository contains two Bash project-generation scripts rather than a runnable website. They use Vite's React TypeScript template, add React Router, Tailwind CSS, and TanStack Query, and scaffold a basic Go module when selected.",
   "domain": ["developer tooling", "project scaffolding", "web development"],
