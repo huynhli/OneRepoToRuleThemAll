@@ -16,6 +16,12 @@ function isHtmlNavigation(request, pathname) {
     && !pathname.split('/').at(-1)?.includes('.');
 }
 
+function isAssetRedirect(response) {
+  return response.status >= 300
+    && response.status < 400
+    && response.headers.has('location');
+}
+
 async function proxyApi(request, env, url) {
   const routes = await readJsonAsset(env, request, '/search-index/api-targets-render.json', {});
   const match = url.pathname.match(/^\/api\/([a-z0-9-]+)(\/.*)?$/);
@@ -46,23 +52,24 @@ export default {
     if (url.pathname === '/search' && request.method === 'GET') return Response.redirect(new URL('/search/', url), 308);
 
     const asset = await env.ASSETS.fetch(request);
-    if (asset.status !== 404 || !isHtmlNavigation(request, url.pathname)) return asset;
+    const needsSpaFallback = asset.status === 404 || isAssetRedirect(asset);
+    if (!needsSpaFallback || !isHtmlNavigation(request, url.pathname)) return asset;
 
     if (url.pathname.startsWith('/work/') || url.pathname.startsWith('/search/')) {
-      const searchme = new URL('/search/index.html', url);
+      const searchme = new URL('/search/', url);
       return env.ASSETS.fetch(new Request(searchme, request));
     }
     if (url.pathname.startsWith('/projects/')) {
       const built = await readJsonAsset(env, request, '/search-index/built-frontends.json', { available: [] });
       const slug = url.pathname.split('/')[2];
       if (slug && built.available?.includes(slug)) {
-        const appIndex = new URL(`/projects/${slug}/index.html`, url);
-        const app = await env.ASSETS.fetch(new Request(appIndex, request));
-        if (app.status !== 404) return app;
+        const appRoot = new URL(`/projects/${slug}/`, url);
+        const app = await env.ASSETS.fetch(new Request(appRoot, request));
+        if (app.status !== 404 && !isAssetRedirect(app)) return app;
       }
     }
     if (!url.pathname.split('/').at(-1)?.includes('.')) {
-      const portfolio = new URL('/index.html', url);
+      const portfolio = new URL('/', url);
       return env.ASSETS.fetch(new Request(portfolio, request));
     }
     return new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });

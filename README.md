@@ -1,13 +1,32 @@
-# Portfolio monorepo
+live-webs-te-url:5000
+# Portfolio Monorepo
 
-This repository assembles PortfolioWebsite as the root site and SearchMe as its semantic search experience. PortfolioWebsite's nested Vite app keeps its interactive Phaser game at `/` and text portfolio at `/notGame`. SearchMe is served at `/search/`, with project overviews at `/work/{slug}/` and published project apps at `/projects/{slug}/`.
+This repository combines PortfolioWebsite ([](https://github.com/huynhli/portfolioWebsite)) as its home page and [SearchMe](https://github.com/huynhli/SearchMe) as its search experience. The parent repository manages project metadata, the generated search index, frontend assembly, routing, and deployment configuration. Each project under `projects/` remains a separately versioned Git submodule.
 
-The parent owns project manifests, generated search documents and embeddings, frontend aggregation, routing, and deployment configuration. PortfolioWebsite and SearchMe are submodules alongside the other project repositories. The build reads each pinned commit and applies the launcher adapter only to a temporary PortfolioWebsite copy.
+## Routes and features
 
-## Quick start
+- `/` — PortfolioWebsite's Phaser game.
+- `/notGame` — PortfolioWebsite's text portfolio.
+- `/search/` — the standalone SearchMe app with keyword and semantic search. The semantic model loads when a submitted query needs it; keyword search remains available if semantic retrieval fails.
+- `/work/{slug}/` — a SearchMe overview for each registered project, including verified section links.
+- `/projects/{slug}/` — an app built for static publication. Currently ScholarlySources is published here. Construct's frontend builds, but its app route is disabled until its Go API and database setup are ready.
 
-```powershell
-git submodule update --init --recursive
+PortfolioWebsite includes a floating SearchMe launcher across its routes. Open or close it by clicking the launcher, pressing **Ctrl+K**, or pressing controller **Start**. The embedded panel and standalone search page use the same SearchMe implementation; the game pauses while the panel is open.
+
+## Build and run locally
+
+Requirements: Python 3.10+, Node.js 20.19+, npm, Git, and Docker Compose.
+
+Clone the parent repository and its pinned submodules:
+
+```bash
+git clone --recurse-submodules https://github.com/huynhli/OneRepoToRuleThemAll.git
+cd OneRepoToRuleThemAll
+```
+
+From the repository root, install dependencies, build the static site and generate the local gateway configuration:
+
+```bash
 python scripts/bootstrap.py
 python scripts/build_frontends.py
 python scripts/generate_nginx.py
@@ -15,28 +34,62 @@ python scripts/generate_compose.py
 docker compose up --build
 ```
 
-Open <http://localhost:8080>. SearchMe loads the semantic model only when a submitted query first needs it. Keyword search remains available if model retrieval or inference fails. Optional project services use Compose profiles; see [deployment](docs/deployment.md).
+Open <http://localhost:8080>. `bootstrap.py` initializes the submodules and installs SearchMe's dependencies. `build_frontends.py` builds the committed project sources in temporary directories, generates the parent-owned search index, and assembles the site in `dist/`. It does not modify the project submodules. The first semantic-index build may download the pinned embedding model and requires network access.
 
-Clone with all pinned projects using:
+ScholarlySources is an optional local API service with a persistent model cache:
 
 ```bash
-git clone --recurse-submodules <MONOREPO_URL>
+docker compose --profile scholarlysources up --build
 ```
 
-## Structure
+Stop Compose services with `docker compose down`. See [deployment](docs/deployment.md) for service requirements, environment configuration, and deployment limits.
 
-- `projects/portfoliowebsite/`: root portfolio site, with its source left upstream-owned.
-- `projects/searchme/`: canonical SearchMe app, retrieval engine, worker, tests, and reusable launcher.
-- `config/projects/`: parent-owned searchable metadata and integration settings.
-- `generated/search-index/`: local parent-generated search index staged into the SearchMe build.
-- `scripts/`: validation, indexing, frontend aggregation, and deterministic infrastructure generation.
-- `infrastructure/`: Nginx, Docker, Render, and Cloudflare deployment artifacts.
-- `docs/`: architecture, onboarding, deployment, and verification records.
+To preview the Cloudflare Worker locally after building `dist/`:
 
-See [architecture](docs/architecture.md), [search design](docs/search-architecture.md), [adding projects](docs/adding-projects.md), and [verification](docs/verification.md).
+```bash
+npx --yes wrangler@4.162.0 dev --config infrastructure/cloudflare/wrangler.jsonc
+```
 
-## Integration boundaries
+The Worker and Nginx gateway preserve direct navigation and refreshes for the portfolio, SearchMe, project overview, and published app routes. The Worker keeps missing static assets as 404 responses. API requests are only forwarded for configured project backends; the current Render API target list is empty.
 
-Every manifest project is discoverable at `/work/{slug}/`. `/projects/{slug}/` is generated only when a committed frontend builds and is approved for static publication. PortfolioWebsite is assembled at `/`; its existing Go backend and external API URLs remain in the upstream repository and are not rewritten by the launcher adapter. ScholarlySources runs locally as an opt-in service; its PyTorch/model runtime is excluded from the constrained Render image. Construct still needs PostgreSQL schema/bootstrap configuration before it can run as a service.
+## Verification
 
-No source is copied back into PortfolioWebsite. The parent build uses `git archive HEAD` in temporary staging directories, and the SearchMe gitlink points to a local source commit until that commit is later pushed with authorization.
+Run the parent and SearchMe checks from the repository root:
+
+```bash
+python scripts/validate_projects.py
+python -m unittest discover -s tests -v
+npm --prefix projects/searchme test
+npm --prefix projects/searchme run typecheck
+npm --prefix projects/searchme run verify:semantic
+docker compose config -q
+```
+
+Build the complete static site with `python scripts/build_frontends.py`. For a local HTTP preview, start Wrangler as shown above. The Worker can be checked without deployment using:
+
+```bash
+npx --yes wrangler@4.162.0 deploy --dry-run --config infrastructure/cloudflare/wrangler.jsonc
+```
+
+## Adding a project
+
+Use the onboarding script to create a manifest proposal for a public Git repository:
+
+```bash
+python scripts/add_project.py --repo https://github.com/OWNER/new-project.git --slug new-project
+```
+
+Review the generated `config/projects/{slug}.json`, then validate and rebuild. A project overview is available for every registered manifest. Its app route is published only when its frontend builds successfully and its manifest enables publication. See [adding projects](docs/adding-projects.md) for the supported metadata and backend settings.
+
+## Repository layout
+
+- `projects/` — pinned project Git submodules, including PortfolioWebsite and SearchMe.
+- `config/projects/` — searchable metadata, verified sections, frontend settings, and optional backend configuration.
+- `config/search/` — embedding model and retrieval settings.
+- `scripts/` — project validation, onboarding, search-index generation, frontend assembly, and Nginx/Compose generation.
+- `generated/search-index/` — local generated search documents, vectors, and build metadata; not committed.
+- `infrastructure/` — Cloudflare Worker, Nginx, Docker, and Render configuration.
+- `tests/` — parent-owned search-index and deployment checks.
+- `docs/` — [architecture](docs/architecture.md), [search design](docs/search-architecture.md), [submodules](docs/submodules.md), and [deployment](docs/deployment.md) notes.
+
+The parent repository's license is in [LICENSE](LICENSE). Project submodules are independent repositories and may have separate license terms.

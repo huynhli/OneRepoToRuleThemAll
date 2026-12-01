@@ -2,14 +2,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import worker from './worker.js';
 
-function makeEnv({ available = [], apiTargets = {} } = {}) {
+function makeEnv({ available = [], apiTargets = {}, redirects = {} } = {}) {
   return {
     ASSETS: {
       async fetch(request) {
         const url = new URL(request.url);
+        if (redirects[url.pathname]) return Response.redirect(new URL(redirects[url.pathname], url), 307);
         if (url.pathname === '/search-index/built-frontends.json') return Response.json({ available });
         if (url.pathname === '/search-index/api-targets-render.json') return Response.json(apiTargets);
-        if (url.pathname.endsWith('/index.html') && (url.pathname === '/index.html' || url.pathname === '/search/index.html' || url.pathname.includes('/projects/'))) return new Response(`<html>${url.pathname}</html>`, { status: 200, headers: { 'content-type': 'text/html' } });
+        if (url.pathname === '/' || url.pathname === '/index.html') return new Response('<html>/index.html</html>', { status: 200, headers: { 'content-type': 'text/html' } });
+        if (url.pathname === '/search/' || url.pathname === '/search/index.html') return new Response('<html>/search/index.html</html>', { status: 200, headers: { 'content-type': 'text/html' } });
+        const projectRoot = url.pathname.match(/^\/projects\/([a-z0-9-]+)\/$/);
+        const projectIndex = url.pathname.match(/^\/projects\/([a-z0-9-]+)\/index\.html$/);
+        const projectSlug = projectRoot?.[1] ?? projectIndex?.[1];
+        if (projectSlug && available.includes(projectSlug)) return new Response(`<html>/projects/${projectSlug}/index.html</html>`, { status: 200, headers: { 'content-type': 'text/html' } });
         return new Response('missing', { status: 404 });
       },
     },
@@ -46,7 +52,31 @@ describe('Cloudflare static/API worker', () => {
   it('serves PortfolioWebsite for its text route after a direct refresh', async () => {
     const response = await worker.fetch(new Request('https://portfolio.example/notGame', { headers: { accept: 'text/html' } }), makeEnv());
     expect(response.status).toBe(200);
+    expect(response.headers.has('location')).toBe(false);
     expect(await response.text()).toContain('/index.html');
+  });
+
+  it('serves deep routes without leaking asset-service redirects', async () => {
+    const env = makeEnv({
+      available: ['scholarlysources'],
+      redirects: {
+        '/notGame': '/',
+        '/work/construct/': '/search/',
+        '/projects/scholarlysources/downloads/abc': '/projects/scholarlysources/',
+      },
+    });
+    const cases = [
+      ['/notGame', '/index.html'],
+      ['/work/construct/', '/search/index.html'],
+      ['/projects/scholarlysources/downloads/abc', '/projects/scholarlysources/index.html'],
+    ];
+
+    for (const [path, expectedPage] of cases) {
+      const response = await worker.fetch(new Request(`https://portfolio.example${path}`, { headers: { accept: 'text/html' } }), env);
+      expect(response.status, path).toBe(200);
+      expect(response.headers.has('location'), path).toBe(false);
+      expect(await response.text(), path).toContain(expectedPage);
+    }
   });
 
   it('keeps a missing application asset a 404 instead of returning HTML', async () => {
